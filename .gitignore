@@ -1,0 +1,10 @@
+.venv/
+data/
+output/summary/trips_clean.parquet
+*.pyc
+__pycache__/
+*.aux
+*.log
+*.out
+*.toc
+.DS_Store

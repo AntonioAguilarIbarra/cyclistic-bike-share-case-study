@@ -1,0 +1,9 @@
+,value
+rows_raw,5848703.0
+duplicate_ride_ids,35.0
+rows_null_core_fields,0.0
+rows_negative_or_zero_length,29.0
+rows_over_24h,5836.0
+rows_clean,5842803.0
+rows_removed_total,5900.0
+pct_removed,0.1

@@ -1,0 +1,252 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+\graphicspath{{../output/figures/}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    citecolor=blue
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Caso de estudio 1: Cyclistic}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\textbf{Caso de estudio 1: ¿Cómo navega un bike-share su éxito repentino?}\\[0.3em]
+\large Análisis de comportamiento de usuarios Cyclistic}
+\author{Analista de datos junior --- Equipo de Marketing Analytics}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\vspace{-2em}
+\begin{center}
+\begin{tabular}{p{3cm}p{10cm}}
+\textbf{Rol:} & Analista de datos junior, equipo de marketing analytics de Cyclistic \\
+\textbf{Pregunta asignada:} & ¿Cómo usan los miembros anuales y los ciclistas casuales las bicicletas de Cyclistic de forma diferente? \\
+\end{tabular}
+\end{center}
+
+\vspace{1em}
+\noindent\textit{Nota de transparencia: Cyclistic es una empresa ficticia usada en el Google Data Analytics Certificate. Para este caso se utilizaron los datos públicos reales de \textbf{Divvy} (el sistema de bike-share de Chicago operado por Motivate International Inc., bajo la licencia oficial de datos de Divvy), tal como indica el propio enunciado del caso.}
+
+\section{Ask --- Declaración del problema de negocio}
+
+Cyclistic tiene dos tipos de clientes: \textbf{miembros anuales} (más rentables, según finanzas) y \textbf{ciclistas casuales} (pases de un solo viaje o de día). Lily Moreno, directora de marketing, cree que el crecimiento futuro depende de convertir más ciclistas casuales en miembros anuales, en lugar de atraer clientes completamente nuevos, porque los casuales ya conocen y usan el servicio.
+
+\textbf{Tarea de negocio:} identificar patrones de uso que distingan a los miembros anuales de los ciclistas casuales, para que el equipo de marketing pueda diseñar una campaña de conversión casual $\rightarrow$ miembro, respaldada por datos.
+
+\textbf{Stakeholders clave:} Lily Moreno (directora de marketing), el equipo ejecutivo de Cyclistic (aprueba la propuesta final) y el equipo de marketing analytics (mis pares).
+
+\textbf{Cómo guían las preguntas la decisión:} el hallazgo de \textit{cuándo, cuánto tiempo y desde dónde} monta cada segmento determina \textit{qué mensaje, en qué canal y en qué momento} debería lanzar marketing para convertir casuales en miembros --- esa es la conexión entre el análisis y la decisión de negocio.
+
+\section{Prepare --- Fuentes de datos}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{L{4cm}L{10cm}}
+\toprule
+\textbf{Atributo} & \textbf{Detalle} \\
+\midrule
+Fuente & Divvy trip data, publicada mensualmente por Motivate International Inc. \\
+Periodo usado & 12 meses, junio 2025 -- mayo 2026 (los 12 meses más recientes disponibles al momento del análisis) \\
+Archivos & 12 CSV mensuales (\texttt{202506} a \texttt{202605}), $\sim$225~MB comprimidos / $\sim$1.07~GB descomprimidos \\
+Filas brutas & 5{,}848{,}703 viajes \\
+Estructura & 13 columnas: \texttt{ride\_id}, \texttt{rideable\_type}, \texttt{started\_at}, \texttt{ended\_at}, estación y coordenadas de origen/destino, \texttt{member\_casual} \\
+Licencia & Datos abiertos bajo licencia de Divvy; uso autorizado para análisis no comercial/educativo \\
+\bottomrule
+\end{tabular}
+\caption{Resumen de la fuente de datos}
+\end{table}
+
+\subsection*{Evaluación ROCCC}
+\begin{itemize}[leftmargin=2em]
+    \item \textbf{Reliable (confiable):} sí, es la fuente operativa oficial del sistema (no una muestra ni encuesta).
+    \item \textbf{Original:} sí, datos de primera mano generados por el sistema de geolocalización de las bicicletas.
+    \item \textbf{Comprehensive (completo):} sí para las variables de uso (tiempo, estación, tipo de bici, tipo de usuario), pero \textbf{no incluye} precio pagado, ingresos ni identificador de cliente --- por diseño, para proteger privacidad.
+    \item \textbf{Current (actual):} sí, son los 12 meses más recientes publicados.
+    \item \textbf{Cited:} sí, fuente y licencia documentadas arriba.
+\end{itemize}
+
+\subsection*{Privacidad}
+Los datos no contienen información personal identificable; no es posible vincular pases individuales a una misma persona ni inferir si un casual vive dentro del área de servicio. Esto limita el análisis a patrones de comportamiento agregados, no a perfiles individuales.
+
+\subsection*{Problema de datos detectado durante la descarga}
+El archivo \texttt{202601-divvy-tripdata.zip} (que por nombre de archivo corresponde a enero 2026) contiene internamente un CSV mal nombrado como \texttt{202501-divvy-tripdata.csv}. Se verificó el contenido real por fecha (\texttt{started\_at}) confirmando que efectivamente corresponde a enero 2026 (con algunos viajes de fin de diciembre 2025); el archivo fue renombrado para mantener consistencia, pero se documenta como un error de nomenclatura del publicador, no de los datos en sí.
+
+\section{Process --- Limpieza y transformación}
+
+\textbf{Herramienta elegida:} Python (pandas + matplotlib), por la capacidad de manejar $\sim$5.8M filas de forma reproducible y documentada en script versionable (alternativa más escalable que hojas de cálculo para este volumen).
+
+\textbf{Pasos de limpieza} (script: \texttt{scripts/01\_clean\_and\_process.py}):
+
+\begin{enumerate}[leftmargin=2em]
+    \item Carga de los 12 CSV con tipos de dato explícitos (categorías para \texttt{rideable\_type}/\texttt{member\_casual}, fechas parseadas).
+    \item Creación de \texttt{ride\_length\_min} = \texttt{ended\_at} $-$ \texttt{started\_at} (en minutos) y \texttt{day\_of\_week} (1=domingo \ldots 7=sábado, igual convención que \texttt{WEEKDAY(fecha,1)} en hojas de cálculo), además de \texttt{month} y \texttt{hour} para el análisis de estacionalidad y franja horaria.
+    \item Eliminación de duplicados por \texttt{ride\_id}.
+    \item Eliminación de filas con nulos en campos núcleo (\texttt{started\_at}, \texttt{ended\_at}, \texttt{member\_casual}, \texttt{rideable\_type}).
+    \item Eliminación de viajes con duración $\leq 0$ minutos (error de reloj/estación) o $> 24$ horas (bicicleta no devuelta / error de sistema, fuera del uso normal de bike-share).
+\end{enumerate}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Métrica} & \textbf{Valor} \\
+\midrule
+Filas originales & 5{,}848{,}703 \\
+Duplicados por \texttt{ride\_id} & 35 \\
+Nulos en campos núcleo & 0 \\
+Duración $\leq 0$ min & 29 \\
+Duración $> 24$ h & 5{,}836 \\
+\textbf{Filas limpias finales} & \textbf{5{,}842{,}803} (99.9\% retenido) \\
+\bottomrule
+\end{tabular}
+\caption{Resultado de la limpieza}
+\end{table}
+
+\textbf{Limitación documentada:} $\sim$21--22\% de los viajes no tienen \texttt{start\_station\_name}/\texttt{end\_station\_name} (típico en bicicletas eléctricas sin anclaje fijo), de forma similar entre miembros y casuales (21\% vs 22\%), por lo que no introduce sesgo relevante en las comparaciones por tipo de usuario, pero sí reduce la base disponible para el ranking de estaciones más populares.
+
+El dataset limpio se guardó en formato Parquet (\texttt{output/summary/trips\_clean.parquet}) para su reutilización en el paso de análisis.
+
+\section{Analyze --- Resumen del análisis}
+
+Script: \texttt{scripts/02\_analyze\_and\_visualize.py}. Tablas de soporte en \texttt{output/summary/*.csv}.
+
+\subsection{Volumen y duración general}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Tipo de usuario} & \textbf{\% de viajes} & \textbf{Duración promedio} & \textbf{Duración mediana} \\
+\midrule
+Miembro anual & 64.1\% (3{,}747{,}364 viajes) & 12.06 min & 8.59 min \\
+Casual & 35.9\% (2{,}095{,}439 viajes) & 18.87 min & 11.24 min \\
+\bottomrule
+\end{tabular}
+\caption{Resumen general por tipo de usuario}
+\end{table}
+
+Los ciclistas casuales hacen \textbf{menos viajes en total, pero cada viaje dura en promedio $\sim$56\% más tiempo} que el de un miembro anual.
+
+\subsection{Patrón semanal}
+
+\begin{itemize}[leftmargin=2em]
+    \item Los \textbf{miembros} concentran su volumen en días entre semana, con picos en martes/miércoles ($\approx$592--594 mil viajes) y duración promedio estable toda la semana (11.6--13.2 min) --- coherente con un uso utilitario/de traslado.
+    \item Los \textbf{casuales} concentran su volumen en fin de semana (sábado: 431{,}737 viajes; domingo: 359{,}373) y su duración promedio también sube los fines de semana (21.2--21.9 min) frente a entre semana (15.7--16.5 min) --- coherente con uso recreativo.
+\end{itemize}
+
+\subsection{Estacionalidad}
+
+El uso casual es mucho más sensible a la temporada que el de miembros: de agosto (pico, 337{,}246 viajes) a enero (valle, 24{,}656 viajes) los viajes casuales caen \textbf{$\sim$93\%}, mientras que los de miembros caen solo \textbf{$\sim$75\%} en el mismo periodo (452{,}355 $\rightarrow$ 112{,}933). Esto confirma que el segmento casual es predominantemente recreativo/turístico y muy estacional, mientras que el de miembros mantiene una base de uso constante (commuting) incluso en invierno.
+
+\subsection{Franja horaria}
+
+Los miembros muestran un \textbf{patrón bimodal claro de hora pico} (7--9 a.m. y 4--6 p.m., típico de traslado al trabajo): a las 8 a.m. hay 3.7 viajes de miembro por cada viaje casual, frente a una proporción general de 1.8 a 1 en todo el dataset. Los casuales, en cambio, distribuyen su volumen de forma más pareja durante el mediodía y la tarde.
+
+\subsection{Tipo de bicicleta}
+
+Ambos segmentos usan mayoritariamente bicicleta eléctrica (casual 68.6\%, miembro 65.8\%) sobre la clásica; la diferencia entre segmentos es pequeña y no parece un eje de segmentación relevante para esta campaña.
+
+\subsection{Estaciones más usadas por casuales}
+
+Las 10 estaciones de origen más usadas por ciclistas casuales son, en su mayoría, puntos turísticos/de ocio junto al lago: \textbf{Navy Pier, DuSable Lake Shore Dr \& Monroe St, Michigan Ave \& Oak St, Millennium Park, Shedd Aquarium, Theater on the Lake}, entre otras --- reforzando el perfil de uso recreativo/turístico de este segmento.
+
+\section{Share --- Visualizaciones y hallazgos clave}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.6\textwidth]{fig1_avg_duration_by_user_type.png}
+    \caption{Duración promedio de viaje por tipo de usuario. Los casuales viajan en promedio $\sim$7 minutos más por viaje que los miembros.}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.75\textwidth]{fig2_rides_by_day_of_week.png}
+    \caption{Viajes por día de la semana. Miembros: volumen estable entre semana. Casuales: pico marcado en fin de semana.}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.75\textwidth]{fig3_avg_duration_by_day_of_week.png}
+    \caption{Duración promedio por día de la semana. La duración de viaje casual sube los fines de semana; la de miembro se mantiene casi plana toda la semana.}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig4_seasonality_by_month.png}
+    \caption{Estacionalidad mensual. El volumen casual colapsa en invierno mucho más que el de miembros --- uso fuertemente ligado al clima/temporada.}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig5_rides_by_hour.png}
+    \caption{Viajes por hora del día. Miembros muestran dos picos claros de ``hora de traslado''; casuales tienen una curva más plana centrada en el día.}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.6\textwidth]{fig6_rides_by_bike_type.png}
+    \caption{Tipo de bicicleta usada por tipo de usuario. Ambos segmentos prefieren la bicicleta eléctrica; no es un diferenciador fuerte.}
+\end{figure}
+
+\textbf{Hallazgo central (responde la pregunta de Moreno):} los miembros anuales usan Cyclistic como \textbf{medio de transporte utilitario} (viajes cortos, frecuentes, concentrados en horas y días laborales, estables todo el año). Los ciclistas casuales usan Cyclistic como \textbf{actividad recreativa/turística} (viajes más largos, concentrados en fin de semana, fuertemente estacionales, y originados en estaciones cerca de atracciones turísticas del lago).
+
+\section{Act --- Top 3 recomendaciones}
+
+\begin{enumerate}[leftmargin=2em]
+    \item \textbf{Campaña de conversión ``fin de semana'' con prueba de membresía.} Dado que el uso casual se concentra en sábado/domingo con viajes más largos, lanzar una oferta de membresía a prueba (p.\,ej. 1 mes) activada justo después de un viaje de fin de semana vía notificación in-app, mostrando el ahorro frente a pagar pase por pase en sus próximos fines de semana.
+
+    \item \textbf{Promoción de ``asegura tu tarifa antes del verano'' en temporada baja (febrero--abril).} Como el volumen casual se multiplica varias veces entre el valle de invierno y el pico de verano, el mejor momento para convertir a un casual recurrente es \textit{antes} de que entre a la temporada alta donde el pago por viaje aún se siente barato. Una campaña dirigida en estos meses, ofreciendo la membresía anual a precio de pre-venta, captura al cliente antes de que normalice el gasto recreativo de verano.
+
+    \item \textbf{Marketing geolocalizado en las estaciones turísticas de mayor tráfico casual} (Navy Pier, Millennium Park, Shedd Aquarium, Lake Shore Dr, Streeter Dr \& Grand Ave). Colocar señalética/códigos QR y activar notificaciones push por geocerca en estas estaciones específicas, con un mensaje enfocado en ``convierte tus paseos frecuentes en ahorro anual'' --- el canal y el lugar correctos para alcanzar al segmento que ya se identificó como recreativo.
+\end{enumerate}
+
+\subsection*{Próximos pasos / datos adicionales útiles}
+
+\begin{itemize}[leftmargin=2em]
+    \item Cruzar estos hallazgos de comportamiento con datos de \textbf{precio/ingreso por tipo de pase} (no disponibles aquí por privacidad) permitiría calcular el punto de equilibrio de viajes al que le conviene a un casual recurrente convertirse en miembro, y usar esa cifra directamente en el mensaje de marketing.
+    \item Una encuesta corta a ciclistas casuales identificados en las estaciones turísticas (pregunta 2 del roadmap: \textit{``¿por qué compraría un casual una membresía anual?''}) complementaría este análisis cuantitativo con motivación cualitativa.
+\end{itemize}
+
+\section*{Apéndice --- Reproducibilidad}
+
+\begin{verbatim}
+Caso 1/
+|-- data/raw/extracted/        # 12 CSV originales de Divvy (jun 2025 - may 2026)
+|-- scripts/
+|   |-- 01_clean_and_process.py      # limpieza -> output/summary/trips_clean.parquet
+|   `-- 02_analyze_and_visualize.py  # agregaciones + graficas
+|-- output/
+|   |-- summary/                # CSV de tablas resumen + estadisticas de limpieza
+|   `-- figures/                # 6 graficas PNG usadas en este reporte
+`-- latex/caso_de_estudio.tex   # este documento
+\end{verbatim}
+
+Para reproducir: \texttt{python3 -m venv .venv \&\& source .venv/bin/activate \&\& pip install pandas matplotlib numpy pyarrow}, luego ejecutar los dos scripts en orden.
+
+\end{document}
